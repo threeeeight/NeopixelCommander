@@ -106,13 +106,26 @@ const apiSpec: ApiSpec = {
         {
           path: "/api/pixelCount",
           method: "GET",
-          description: "Get the total number of NeoPixels in the strip",
+          description: "Get the total number of NeoPixels and the configured data pin",
           parameters: [],
           responses: [
             {
               status: 200,
               description: "Success",
-              example: { status: "ok", pixelCount: 60 }
+              example: { status: "ok", pixelCount: 64, pin: 2 }
+            }
+          ]
+        },
+        {
+          path: "/api/stripConfig",
+          method: "GET",
+          description: "Get the NeoPixel pin and pixel count (same data as /api/pixelCount)",
+          parameters: [],
+          responses: [
+            {
+              status: 200,
+              description: "Success",
+              example: { status: "ok", pin: 2, pixelCount: 64 }
             }
           ]
         }
@@ -202,10 +215,17 @@ const apiSpec: ApiSpec = {
         },
         {
           name: "getPixelCount",
-          description: "Get the number of pixels in the strip",
+          description: "Get the number of pixels and data pin",
           request: { cmd: "getPixelCount" },
           requestType: "json",
-          response: { status: "ok", pixelCount: 60 }
+          response: { status: "ok", pixelCount: 64, pin: 2 }
+        },
+        {
+          name: "getStripConfig",
+          description: "Get NeoPixel pin and pixel count (alias of getPixelCount)",
+          request: { cmd: "getStripConfig" },
+          requestType: "json",
+          response: { status: "ok", pixelCount: 64, pin: 2 }
         }
       ]
     },
@@ -224,6 +244,21 @@ const apiSpec: ApiSpec = {
           responses: [
             { description: "Success", example: { status: "ok" } },
             { description: "Error - missing credentials", example: { status: "error", error: "missing_credentials" } }
+          ]
+        },
+        {
+          name: "setStripConfig",
+          description: "Set NeoPixel data pin and pixel count, save to preferences, and re-init the strip. Used by Debugger or Neopixel Blocks so one firmware binary works for all boards/matrices.",
+          request: { cmd: "setStripConfig", pin: 2, pixelCount: 64 },
+          requestType: "json",
+          parameters: [
+            { name: "pin", type: "integer", required: true, description: "GPIO pin for NeoPixel data (0-48)" },
+            { name: "pixelCount", type: "integer", required: true, description: "Number of pixels (1-1024)" }
+          ],
+          responses: [
+            { description: "Success", example: { status: "ok", pin: 2, pixelCount: 64 } },
+            { description: "Missing fields", example: { status: "error", error: "missing_strip_config" } },
+            { description: "Invalid values", example: { status: "error", error: "invalid_strip_config" } }
           ]
         }
       ]

@@ -37,6 +37,7 @@ public:
       Serial.println("Starting NeopixelCommander");
     }
 
+    loadStripConfigFromPreferences();
     initNeopixels();
     initWifi();
     loadStoredJsCodeFromPreferences();
@@ -46,6 +47,7 @@ public:
     IPAddress ip = (WiFi.getMode() & WIFI_AP) ? WiFi.softAPIP() : WiFi.localIP();
     if (DEBUG_LOGGING)
     {
+      Serial.printf("Strip config: pin=%u pixels=%u\n", _pin, _numPixels);
       Serial.printf("WebSocket endpoint: ws://%s/ws\n", ip.toString().c_str());
       Serial.printf("HTTP ping endpoint: http://%s/ping\n", ip.toString().c_str());
     }
@@ -250,8 +252,11 @@ public:
 
   bool initNeopixels()
   {
+    _strip.setPin(_pin);
+    _strip.updateLength(_numPixels);
     _strip.setBrightness(_brightness);
     _strip.begin();
+    _strip.clear();
     _strip.show();
     return true;
   }
@@ -278,11 +283,17 @@ public:
         request->send(404);
       } });
 
-    // HTTP Pixel count endpoint
+    // HTTP Pixel count endpoint (includes pin for one-binary strip config)
     _server.on("/api/pixelCount", HTTP_GET, [this](AsyncWebServerRequest *request)
                {
-      char response[64];
-      snprintf(response, sizeof(response), "{\"status\":\"ok\",\"pixelCount\":%u}", _numPixels);
+      char response[96];
+      snprintf(response, sizeof(response), "{\"status\":\"ok\",\"pixelCount\":%u,\"pin\":%u}", _numPixels, _pin);
+      request->send(200, "application/json", response); });
+
+    _server.on("/api/stripConfig", HTTP_GET, [this](AsyncWebServerRequest *request)
+               {
+      char response[96];
+      snprintf(response, sizeof(response), "{\"status\":\"ok\",\"pin\":%u,\"pixelCount\":%u}", _pin, _numPixels);
       request->send(200, "application/json", response); });
 
     // HTTP Ping endpoint
@@ -725,6 +736,60 @@ private:
     return true;
   }
 
+  static constexpr uint16_t MAX_PIXELS = 1024;
+
+  bool saveStripConfigToPreferences(uint8_t pin, uint16_t numPixels)
+  {
+    if (!_preferences.begin("neopixel", false))
+    {
+      Serial.println("Failed to open preferences!");
+      return false;
+    }
+
+    size_t pinWritten = _preferences.putUChar("neo_pin", pin);
+    size_t countWritten = _preferences.putUShort("neo_count", numPixels);
+    _preferences.end();
+
+    if (pinWritten == 0 || countWritten == 0)
+    {
+      Serial.println("Failed to write strip config!");
+      return false;
+    }
+
+    Serial.println("✓ Strip config saved!");
+    return true;
+  }
+
+  void loadStripConfigFromPreferences()
+  {
+    _preferences.begin("neopixel", true);
+    if (_preferences.isKey("neo_pin"))
+    {
+      _pin = _preferences.getUChar("neo_pin", _pin);
+    }
+    if (_preferences.isKey("neo_count"))
+    {
+      uint16_t count = _preferences.getUShort("neo_count", _numPixels);
+      if (count > 0 && count <= MAX_PIXELS)
+      {
+        _numPixels = count;
+      }
+    }
+    _preferences.end();
+  }
+
+  bool applyStripConfig(uint8_t pin, uint16_t numPixels)
+  {
+    if (numPixels == 0 || numPixels > MAX_PIXELS)
+    {
+      return false;
+    }
+
+    _pin = pin;
+    _numPixels = numPixels;
+    return initNeopixels();
+  }
+
   bool enqueueCommand(const Command &cmd)
   {
     uint16_t nextEnd = (queueEnd + 1) % QUEUE_SIZE;
@@ -846,11 +911,47 @@ private:
       return;
     }
 
-    // getPixelCount
-    if (strcmp(cmd, "getPixelCount") == 0)
+    // getPixelCount / getStripConfig
+    if (strcmp(cmd, "getPixelCount") == 0 || strcmp(cmd, "getStripConfig") == 0)
     {
-      char buf[64];
-      snprintf(buf, sizeof(buf), "{\"status\":\"ok\",\"pixelCount\":%u}", _numPixels);
+      char buf[96];
+      snprintf(buf, sizeof(buf), "{\"status\":\"ok\",\"pixelCount\":%u,\"pin\":%u}", _numPixels, _pin);
+      reply(buf);
+      return;
+    }
+
+    // setStripConfig — pin + pixel count (Debugger or Neopixel Blocks); one binary for all boards
+    if (strcmp(cmd, "setStripConfig") == 0)
+    {
+      if (!doc.containsKey("pin") || !doc.containsKey("pixelCount"))
+      {
+        reply("{\"status\":\"error\",\"error\":\"missing_strip_config\"}");
+        return;
+      }
+
+      int pin = doc["pin"] | -1;
+      int pixelCount = doc["pixelCount"] | -1;
+
+      if (pin < 0 || pin > 48 || pixelCount < 1 || pixelCount > (int)MAX_PIXELS)
+      {
+        reply("{\"status\":\"error\",\"error\":\"invalid_strip_config\"}");
+        return;
+      }
+
+      if (!saveStripConfigToPreferences((uint8_t)pin, (uint16_t)pixelCount))
+      {
+        reply("{\"status\":\"error\",\"error\":\"save_failed\"}");
+        return;
+      }
+
+      if (!applyStripConfig((uint8_t)pin, (uint16_t)pixelCount))
+      {
+        reply("{\"status\":\"error\",\"error\":\"apply_failed\"}");
+        return;
+      }
+
+      char buf[96];
+      snprintf(buf, sizeof(buf), "{\"status\":\"ok\",\"pin\":%u,\"pixelCount\":%u}", _pin, _numPixels);
       reply(buf);
       return;
     }

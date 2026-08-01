@@ -22,6 +22,8 @@ export default function SerialMonitor() {
   const { t } = useTranslation();
   const [ssid, setSsid] = useState("");
   const [password, setPassword] = useState("");
+  const [pin, setPin] = useState("2");
+  const [pixelCount, setPixelCount] = useState("64");
 
   const handleSendCredentials = async () => {
     if (!ssid.trim() && !password.trim()) return;
@@ -42,14 +44,47 @@ export default function SerialMonitor() {
       id: 1,
     };
     await send(JSON.stringify(payload));
-  }
+  };
   const handlePing = async () => {
     const payload = {
       cmd: "ping",
       id: 1,
     };
     await send(JSON.stringify(payload));
-  }
+  };
+  const handleGetStripConfig = async () => {
+    await send(JSON.stringify({ cmd: "getStripConfig", id: 1 }));
+  };
+  const handleSendStripConfig = async () => {
+    const pinNum = Number(pin);
+    const countNum = Number(pixelCount);
+    if (
+      !Number.isInteger(pinNum) ||
+      pinNum < 0 ||
+      pinNum > 48 ||
+      !Number.isInteger(countNum) ||
+      countNum < 1 ||
+      countNum > 1024
+    ) {
+      return;
+    }
+    await send(
+      JSON.stringify({
+        cmd: "setStripConfig",
+        id: 1,
+        pin: pinNum,
+        pixelCount: countNum,
+      }),
+    );
+  };
+
+  const stripConfigValid =
+    Number.isInteger(Number(pin)) &&
+    Number(pin) >= 0 &&
+    Number(pin) <= 48 &&
+    Number.isInteger(Number(pixelCount)) &&
+    Number(pixelCount) >= 1 &&
+    Number(pixelCount) <= 1024;
 
   return (
     <Box sx={{ p: 1 }}>
@@ -89,6 +124,13 @@ export default function SerialMonitor() {
                 {t("get_wifi_status")}
               </Button>
               <Button
+                onClick={handleGetStripConfig}
+                variant="outlined"
+                color="primary"
+              >
+                Get strip config
+              </Button>
+              <Button
                 onClick={handlePing}
                 variant="outlined"
                 color="primary"
@@ -97,7 +139,39 @@ export default function SerialMonitor() {
               </Button>
             </Box>
             <Box display={"flex"} alignItems="center" gap={1}>
-              <Typography variant="subtitle1" sx={{}}>
+              <Typography variant="subtitle1" sx={{ minWidth: 160 }}>
+                set strip config
+              </Typography>
+              <TextField
+                label="NeoPixel pin"
+                variant="outlined"
+                size="small"
+                type="number"
+                value={pin}
+                onChange={(e) => setPin(e.target.value)}
+                inputProps={{ min: 0, max: 48 }}
+                sx={{ width: 140 }}
+              />
+              <TextField
+                label="Pixel count"
+                variant="outlined"
+                size="small"
+                type="number"
+                value={pixelCount}
+                onChange={(e) => setPixelCount(e.target.value)}
+                inputProps={{ min: 1, max: 1024 }}
+                sx={{ width: 140 }}
+              />
+              <IconButton
+                onClick={handleSendStripConfig}
+                disabled={!stripConfigValid}
+                color="primary"
+              >
+                <Send />
+              </IconButton>
+            </Box>
+            <Box display={"flex"} alignItems="center" gap={1}>
+              <Typography variant="subtitle1" sx={{ minWidth: 160 }}>
                 set wifi credentials
               </Typography>
               <TextField

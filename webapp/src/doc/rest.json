@@ -42,7 +42,7 @@
         {
           "path": "/api/pixelCount",
           "method": "GET",
-          "description": "Get the total number of NeoPixels in the strip",
+          "description": "Get the total number of NeoPixels and the configured data pin",
           "parameters": [],
           "responses": [
             {
@@ -50,7 +50,25 @@
               "description": "Success",
               "example": {
                 "status": "ok",
-                "pixelCount": 60
+                "pixelCount": 64,
+                "pin": 2
+              }
+            }
+          ]
+        },
+        {
+          "path": "/api/stripConfig",
+          "method": "GET",
+          "description": "Get the NeoPixel pin and pixel count",
+          "parameters": [],
+          "responses": [
+            {
+              "status": 200,
+              "description": "Success",
+              "example": {
+                "status": "ok",
+                "pin": 2,
+                "pixelCount": 64
               }
             }
           ]
