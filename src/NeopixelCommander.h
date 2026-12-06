@@ -20,6 +20,7 @@ class NeopixelCommander
 public:
   NeopixelCommander(const String &fallbackSsid, const String &fallbackPassword, uint8_t pin, uint16_t numPixels, uint8_t brightness)
       : _fallbackSsid(fallbackSsid), _fallbackPassword(fallbackPassword), _pin(pin), _numPixels(numPixels), _brightness(brightness),
+        _colorOrder("GRB"),
         _server(80), _ws("/ws"), _strip(numPixels, pin, NEO_GRB + NEO_KHZ800),
         _js(new CTinyJS()),
         _connectTimeoutMs(15000), _lastPing(0)
@@ -47,7 +48,7 @@ public:
     IPAddress ip = (WiFi.getMode() & WIFI_AP) ? WiFi.softAPIP() : WiFi.localIP();
     if (DEBUG_LOGGING)
     {
-      Serial.printf("Strip config: pin=%u pixels=%u\n", _pin, _numPixels);
+      Serial.printf("Strip config: pin=%u pixels=%u colorOrder=%s\n", _pin, _numPixels, _colorOrder.c_str());
       Serial.printf("WebSocket endpoint: ws://%s/ws\n", ip.toString().c_str());
       Serial.printf("HTTP ping endpoint: http://%s/ping\n", ip.toString().c_str());
     }
@@ -252,6 +253,7 @@ public:
 
   bool initNeopixels()
   {
+    _strip.updateType(colorOrderToNeoType(_colorOrder.c_str()));
     _strip.setPin(_pin);
     _strip.updateLength(_numPixels);
     _strip.setBrightness(_brightness);
@@ -283,17 +285,21 @@ public:
         request->send(404);
       } });
 
-    // HTTP Pixel count endpoint (includes pin for one-binary strip config)
+    // HTTP Pixel count endpoint (includes pin/colorOrder for one-binary strip config)
     _server.on("/api/pixelCount", HTTP_GET, [this](AsyncWebServerRequest *request)
                {
-      char response[96];
-      snprintf(response, sizeof(response), "{\"status\":\"ok\",\"pixelCount\":%u,\"pin\":%u}", _numPixels, _pin);
+      char response[128];
+      snprintf(response, sizeof(response),
+               "{\"status\":\"ok\",\"pixelCount\":%u,\"pin\":%u,\"colorOrder\":\"%s\"}",
+               _numPixels, _pin, _colorOrder.c_str());
       request->send(200, "application/json", response); });
 
     _server.on("/api/stripConfig", HTTP_GET, [this](AsyncWebServerRequest *request)
                {
-      char response[96];
-      snprintf(response, sizeof(response), "{\"status\":\"ok\",\"pin\":%u,\"pixelCount\":%u}", _pin, _numPixels);
+      char response[128];
+      snprintf(response, sizeof(response),
+               "{\"status\":\"ok\",\"pin\":%u,\"pixelCount\":%u,\"colorOrder\":\"%s\"}",
+               _pin, _numPixels, _colorOrder.c_str());
       request->send(200, "application/json", response); });
 
     // HTTP Ping endpoint
@@ -643,6 +649,7 @@ private:
   uint8_t _pin;
   uint16_t _numPixels;
   uint8_t _brightness;
+  String _colorOrder;
 
   AsyncWebServer _server;
   AsyncWebSocket _ws;
@@ -738,7 +745,38 @@ private:
 
   static constexpr uint16_t MAX_PIXELS = 1024;
 
-  bool saveStripConfigToPreferences(uint8_t pin, uint16_t numPixels)
+  static bool isValidColorOrder(const char *order)
+  {
+    if (!order || !order[0])
+      return false;
+    return strcasecmp(order, "RGB") == 0 || strcasecmp(order, "RBG") == 0 ||
+           strcasecmp(order, "GRB") == 0 || strcasecmp(order, "GBR") == 0 ||
+           strcasecmp(order, "BRG") == 0 || strcasecmp(order, "BGR") == 0;
+  }
+
+  static String normalizeColorOrder(const char *order)
+  {
+    String out = order;
+    out.toUpperCase();
+    return out;
+  }
+
+  static neoPixelType colorOrderToNeoType(const char *order)
+  {
+    if (strcasecmp(order, "RGB") == 0)
+      return NEO_RGB + NEO_KHZ800;
+    if (strcasecmp(order, "RBG") == 0)
+      return NEO_RBG + NEO_KHZ800;
+    if (strcasecmp(order, "GBR") == 0)
+      return NEO_GBR + NEO_KHZ800;
+    if (strcasecmp(order, "BRG") == 0)
+      return NEO_BRG + NEO_KHZ800;
+    if (strcasecmp(order, "BGR") == 0)
+      return NEO_BGR + NEO_KHZ800;
+    return NEO_GRB + NEO_KHZ800;
+  }
+
+  bool saveStripConfigToPreferences(uint8_t pin, uint16_t numPixels, const String &colorOrder)
   {
     if (!_preferences.begin("neopixel", false))
     {
@@ -748,9 +786,10 @@ private:
 
     size_t pinWritten = _preferences.putUChar("neo_pin", pin);
     size_t countWritten = _preferences.putUShort("neo_count", numPixels);
+    size_t orderWritten = _preferences.putString("neo_order", colorOrder);
     _preferences.end();
 
-    if (pinWritten == 0 || countWritten == 0)
+    if (pinWritten == 0 || countWritten == 0 || orderWritten == 0)
     {
       Serial.println("Failed to write strip config!");
       return false;
@@ -775,18 +814,27 @@ private:
         _numPixels = count;
       }
     }
+    if (_preferences.isKey("neo_order"))
+    {
+      String order = _preferences.getString("neo_order", _colorOrder);
+      if (isValidColorOrder(order.c_str()))
+      {
+        _colorOrder = normalizeColorOrder(order.c_str());
+      }
+    }
     _preferences.end();
   }
 
-  bool applyStripConfig(uint8_t pin, uint16_t numPixels)
+  bool applyStripConfig(uint8_t pin, uint16_t numPixels, const String &colorOrder)
   {
-    if (numPixels == 0 || numPixels > MAX_PIXELS)
+    if (numPixels == 0 || numPixels > MAX_PIXELS || !isValidColorOrder(colorOrder.c_str()))
     {
       return false;
     }
 
     _pin = pin;
     _numPixels = numPixels;
+    _colorOrder = normalizeColorOrder(colorOrder.c_str());
     return initNeopixels();
   }
 
@@ -914,13 +962,15 @@ private:
     // getPixelCount / getStripConfig
     if (strcmp(cmd, "getPixelCount") == 0 || strcmp(cmd, "getStripConfig") == 0)
     {
-      char buf[96];
-      snprintf(buf, sizeof(buf), "{\"status\":\"ok\",\"pixelCount\":%u,\"pin\":%u}", _numPixels, _pin);
+      char buf[128];
+      snprintf(buf, sizeof(buf),
+               "{\"status\":\"ok\",\"pixelCount\":%u,\"pin\":%u,\"colorOrder\":\"%s\"}",
+               _numPixels, _pin, _colorOrder.c_str());
       reply(buf);
       return;
     }
 
-    // setStripConfig — pin + pixel count (Debugger or Neopixel Blocks); one binary for all boards
+    // setStripConfig — pin, pixel count, color order (Debugger or Neopixel Blocks)
     if (strcmp(cmd, "setStripConfig") == 0)
     {
       if (!doc.containsKey("pin") || !doc.containsKey("pixelCount"))
@@ -931,6 +981,17 @@ private:
 
       int pin = doc["pin"] | -1;
       int pixelCount = doc["pixelCount"] | -1;
+      String colorOrder = _colorOrder;
+      if (doc.containsKey("colorOrder"))
+      {
+        const char *co = doc["colorOrder"] | "";
+        if (!isValidColorOrder(co))
+        {
+          reply("{\"status\":\"error\",\"error\":\"invalid_color_order\"}");
+          return;
+        }
+        colorOrder = normalizeColorOrder(co);
+      }
 
       if (pin < 0 || pin > 48 || pixelCount < 1 || pixelCount > (int)MAX_PIXELS)
       {
@@ -938,20 +999,22 @@ private:
         return;
       }
 
-      if (!saveStripConfigToPreferences((uint8_t)pin, (uint16_t)pixelCount))
+      if (!saveStripConfigToPreferences((uint8_t)pin, (uint16_t)pixelCount, colorOrder))
       {
         reply("{\"status\":\"error\",\"error\":\"save_failed\"}");
         return;
       }
 
-      if (!applyStripConfig((uint8_t)pin, (uint16_t)pixelCount))
+      if (!applyStripConfig((uint8_t)pin, (uint16_t)pixelCount, colorOrder))
       {
         reply("{\"status\":\"error\",\"error\":\"apply_failed\"}");
         return;
       }
 
-      char buf[96];
-      snprintf(buf, sizeof(buf), "{\"status\":\"ok\",\"pin\":%u,\"pixelCount\":%u}", _pin, _numPixels);
+      char buf[128];
+      snprintf(buf, sizeof(buf),
+               "{\"status\":\"ok\",\"pin\":%u,\"pixelCount\":%u,\"colorOrder\":\"%s\"}",
+               _pin, _numPixels, _colorOrder.c_str());
       reply(buf);
       return;
     }

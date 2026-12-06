@@ -51,7 +51,8 @@
               "example": {
                 "status": "ok",
                 "pixelCount": 64,
-                "pin": 2
+                "pin": 2,
+                "colorOrder": "GRB"
               }
             }
           ]
@@ -68,7 +69,8 @@
               "example": {
                 "status": "ok",
                 "pin": 2,
-                "pixelCount": 64
+                "pixelCount": 64,
+                "colorOrder": "GRB"
               }
             }
           ]

@@ -1,4 +1,4 @@
-name: Build and Release ESP32-S2 Sketches
+name: Build and Release ESP32 Sketches
 on:
   push:
     branches:
@@ -16,6 +16,8 @@ jobs:
         board:
           - fqbn: "esp32:esp32:lolin_s2_mini"
             name: "lolin_s2_mini"
+          - fqbn: "esp32:esp32:esp32s3:CDCOnBoot=cdc"
+            name: "esp32s3"
     steps:
       - name: Checkout repository
         uses: actions/checkout@v4
@@ -73,7 +75,7 @@ jobs:
               ls -la "$sketch_dir" || true
               exit 1
             fi
-            # Matches webapp firmware.json: lolin_s2_mini_Basic_Basic.ino.bin
+            # Matches webapp firmware.json: {board}_Basic_Basic.ino.bin
             cp "$app_bin" "binaries/${BOARD_NAME}_${sketch_name}_${sketch_name}.ino.bin"
           done
 
@@ -81,7 +83,7 @@ jobs:
       - name: Upload workflow artifacts
         uses: actions/upload-artifact@v4
         with:
-          name: esp32s2-binaries-${{ matrix.board.name }}
+          name: esp32-binaries-${{ matrix.board.name }}
           path: binaries/*.bin
   release:
     needs: build
@@ -92,7 +94,7 @@ jobs:
         uses: actions/download-artifact@v4
         with:
           path: all-binaries
-          pattern: esp32s2-binaries-*
+          pattern: esp32-binaries-*
           merge-multiple: true
       - name: Create GitHub Release
         uses: softprops/action-gh-release@v1

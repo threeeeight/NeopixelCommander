@@ -112,7 +112,7 @@ const apiSpec: ApiSpec = {
             {
               status: 200,
               description: "Success",
-              example: { status: "ok", pixelCount: 64, pin: 2 }
+              example: { status: "ok", pixelCount: 64, pin: 2, colorOrder: "GRB" }
             }
           ]
         },
@@ -125,7 +125,7 @@ const apiSpec: ApiSpec = {
             {
               status: 200,
               description: "Success",
-              example: { status: "ok", pin: 2, pixelCount: 64 }
+              example: { status: "ok", pin: 2, pixelCount: 64, colorOrder: "GRB" }
             }
           ]
         }
@@ -218,14 +218,14 @@ const apiSpec: ApiSpec = {
           description: "Get the number of pixels and data pin",
           request: { cmd: "getPixelCount" },
           requestType: "json",
-          response: { status: "ok", pixelCount: 64, pin: 2 }
+          response: { status: "ok", pixelCount: 64, pin: 2, colorOrder: "GRB" }
         },
         {
           name: "getStripConfig",
-          description: "Get NeoPixel pin and pixel count (alias of getPixelCount)",
+          description: "Get NeoPixel pin, pixel count, and color order (alias of getPixelCount)",
           request: { cmd: "getStripConfig" },
           requestType: "json",
-          response: { status: "ok", pixelCount: 64, pin: 2 }
+          response: { status: "ok", pixelCount: 64, pin: 2, colorOrder: "GRB" }
         }
       ]
     },
@@ -248,17 +248,19 @@ const apiSpec: ApiSpec = {
         },
         {
           name: "setStripConfig",
-          description: "Set NeoPixel data pin and pixel count, save to preferences, and re-init the strip. Used by Debugger or Neopixel Blocks so one firmware binary works for all boards/matrices.",
-          request: { cmd: "setStripConfig", pin: 2, pixelCount: 64 },
+          description: "Set NeoPixel data pin, pixel count, and color order (RGB/GRB/…), save to preferences, and re-init the strip. Used by Debugger or Neopixel Blocks so one firmware binary works for all boards/matrices.",
+          request: { cmd: "setStripConfig", pin: 2, pixelCount: 64, colorOrder: "GRB" },
           requestType: "json",
           parameters: [
             { name: "pin", type: "integer", required: true, description: "GPIO pin for NeoPixel data (0-48)" },
-            { name: "pixelCount", type: "integer", required: true, description: "Number of pixels (1-1024)" }
+            { name: "pixelCount", type: "integer", required: true, description: "Number of pixels (1-1024)" },
+            { name: "colorOrder", type: "string", required: false, description: "Component order: RGB, RBG, GRB (default), GBR, BRG, or BGR" }
           ],
           responses: [
-            { description: "Success", example: { status: "ok", pin: 2, pixelCount: 64 } },
+            { description: "Success", example: { status: "ok", pin: 2, pixelCount: 64, colorOrder: "GRB" } },
             { description: "Missing fields", example: { status: "error", error: "missing_strip_config" } },
-            { description: "Invalid values", example: { status: "error", error: "invalid_strip_config" } }
+            { description: "Invalid values", example: { status: "error", error: "invalid_strip_config" } },
+            { description: "Invalid color order", example: { status: "error", error: "invalid_color_order" } }
           ]
         }
       ]

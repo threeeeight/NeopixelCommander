@@ -20,8 +20,8 @@ const GettingStarted = () => {
 
       <Typography variant="body1" gutterBottom>
         One firmware binary covers every board: after flashing, set the NeoPixel
-        data pin and pixel count via the Debugger or Neopixel Blocks. Values are
-        stored on the device and reused on every boot.
+        data pin, pixel count, and color order (e.g. GRB vs RGB) via the Debugger
+        or Neopixel Blocks. Values are stored on the device and reused on every boot.
       </Typography>
       <Button variant="contained" color="primary" href="http://neopixel-blocks.cc" target="_blank" rel="noopener" sx={{ mt: 2 }}>
         Visit Neopixel-Blocks Website

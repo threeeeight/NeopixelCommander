@@ -26,7 +26,13 @@ import {
 import { useSerialStore } from "../stores/serial";
 import Console from "./SerialConsole";
 
-// type UploadStep = "select" | "bootloader" | "flash";
+type FirmwarePreset = {
+  label: string;
+  path: string;
+  description: string;
+  board: string;
+  requiresBootloader: boolean;
+};
 
 const FirmwareUploader: React.FC = () => {
   const {
@@ -41,12 +47,11 @@ const FirmwareUploader: React.FC = () => {
     availableFirmware,
   } = useSerialStore();
 
-  // const [step, setStep] = useState<UploadStep>("select");
   const [file, setFile] = useState<File | null>(null);
   const [selectedFirmware, setSelectedFirmware] = useState("");
+  const [selectedBoard, setSelectedBoard] = useState("");
 
-  // Whether manual bootloader mode is required (default depends on board)
-  const [bootloaderRequired, setBootloaderRequired] = useState(true);
+  const [bootloaderRequired, setBootloaderRequired] = useState(false);
   const [bootConfirmed, setBootConfirmed] = useState(false);
 
   const [fwOpen, setFwOpen] = useState(true);
@@ -62,35 +67,34 @@ const FirmwareUploader: React.FC = () => {
     [log],
   );
 
-  // const resetUploader = (): void => {
-  //   setStep("select");
-  //   setFile(null);
-  //   setSelectedFirmware("");
-  //   setBootloaderRequired(false);
-  //   setBootConfirmed(false);
-
-  //   setFwOpen(true);
-  //   setBootOpen(false);
-  //   setFlashOpen(false);
-  // };
+  const applyBootloaderMode = (required: boolean) => {
+    setBootloaderRequired(required);
+    setBootConfirmed(false);
+    if (required) {
+      setBootOpen(true);
+      setFlashOpen(false);
+    } else {
+      setBootOpen(false);
+      setFlashOpen(true);
+    }
+  };
 
   const handleFileChange = (e: React.ChangeEvent<HTMLInputElement>): void => {
     const f = e.target.files?.[0];
     if (!f || !f.name.endsWith(".bin")) return;
-    setFile(f);
 
-    // Step 2 opens if bootloader required, otherwise flash directly
-    setBootOpen(bootloaderRequired);
-    setFlashOpen(!bootloaderRequired);
-    // setStep("bootloader");
+    setFile(f);
+    setSelectedFirmware("");
+    setSelectedBoard("");
+    setFwOpen(false);
+    // Custom bin: leave bootloader choice to the user (default off)
+    applyBootloaderMode(false);
   };
 
-  const handlePresetSelect = async (fw: any): Promise<void> => {
+  const handlePresetSelect = async (fw: FirmwarePreset): Promise<void> => {
     setSelectedFirmware(fw.label);
-
-    // Auto-set bootloader requirement based on board
-    const requiresBootloader = fw.board === "LOLIN S2 Mini";
-    setBootloaderRequired(requiresBootloader);
+    setSelectedBoard(fw.board);
+    setBootConfirmed(false);
 
     try {
       const res = await fetch(fw.path);
@@ -103,12 +107,23 @@ const FirmwareUploader: React.FC = () => {
 
       setFile(f);
       setFwOpen(false);
-
-      setBootOpen(requiresBootloader);
-      setFlashOpen(!requiresBootloader);
-      // setStep("bootloader");
+      applyBootloaderMode(fw.requiresBootloader);
     } catch {
-      alert("Failed to load firmware.");
+      alert(`Failed to load firmware for ${fw.board}.`);
+    }
+  };
+
+  const handleBootloaderToggle = (required: boolean) => {
+    applyBootloaderMode(required);
+  };
+
+  const handleBootConfirmed = (checked: boolean) => {
+    setBootConfirmed(checked);
+    if (checked) {
+      setBootOpen(false);
+      setFlashOpen(true);
+    } else {
+      setFlashOpen(false);
     }
   };
 
@@ -116,31 +131,39 @@ const FirmwareUploader: React.FC = () => {
     if (!file || (bootloaderRequired && !bootConfirmed)) return;
 
     try {
-      // Pass bootloaderRequired to the store for flashing logic
       await flashFirmware(file, bootloaderRequired);
     } catch (err) {
       console.error(err);
     }
   };
 
+  const canFlash = Boolean(file) && (!bootloaderRequired || bootConfirmed);
+
   return (
     <Box p={2}>
       <Box mb={2}>
         <Alert severity="info">
           Please note, this firmware uploader is an experimental feature. If you
-          encounter any issues, please report them on our <Link href="https://github.com/threeeeight/NeopixelCommander" target="_blank" rel="noopener noreferrer">GitHub issues page</Link>.{" "}
+          encounter any issues, please report them on our{" "}
+          <Link
+            href="https://github.com/threeeeight/NeopixelCommander"
+            target="_blank"
+            rel="noopener noreferrer"
+          >
+            GitHub issues page
+          </Link>
+          .
           <br />
-          You can also use the Arduino IDE to flash firmware manually if you
-          prefer. Use the library manager to install the NeopixelCommander
-          library and select the appropriate example sketch for your board.
+          Pick the firmware that matches your board (LOLIN S2 Mini or ESP32-S3
+          Dev Module). After flashing, set pin, pixel count, and color order via
+          the Debugger or Neopixel Blocks.
           <br />
-          <Button variant="outlined" onClick={() => setManualOpen(true)}>
-            Show instructions
+          <Button variant="outlined" onClick={() => setManualOpen(true)} sx={{ mt: 1 }}>
+            Show Arduino IDE instructions
           </Button>
         </Alert>
       </Box>
       <Grid container spacing={2}>
-        {/* Step 1: Firmware selection */}
         <Grid size={{ xs: 12 }}>
           <Accordion
             expanded={fwOpen}
@@ -157,6 +180,9 @@ const FirmwareUploader: React.FC = () => {
                 <Typography variant="subtitle2">
                   Step 1 — Select firmware
                 </Typography>
+                {selectedBoard && (
+                  <Chip size="small" color="secondary" label={selectedBoard} />
+                )}
                 {file && (
                   <>
                     {selectedFirmware && (
@@ -180,7 +206,7 @@ const FirmwareUploader: React.FC = () => {
               <Box
                 sx={{ display: "flex", flexDirection: "column", gap: 2, mb: 2 }}
               >
-                {availableFirmware.map((fw) => (
+                {(availableFirmware as FirmwarePreset[]).map((fw) => (
                   <Button
                     key={fw.label}
                     variant={
@@ -208,7 +234,17 @@ const FirmwareUploader: React.FC = () => {
                         color="text.secondary"
                         sx={{ display: "block", lineHeight: 1.3 }}
                       >
-                        {fw.board} — {fw.description}
+                        {fw.board}
+                        {fw.requiresBootloader
+                          ? " — manual bootloader (BOOT + RESET)"
+                          : " — auto-reset over USB"}
+                      </Typography>
+                      <Typography
+                        variant="caption"
+                        color="text.secondary"
+                        sx={{ display: "block", lineHeight: 1.3 }}
+                      >
+                        {fw.description}
                       </Typography>
                     </Box>
                   </Button>
@@ -224,7 +260,9 @@ const FirmwareUploader: React.FC = () => {
                 sx={{ borderStyle: "dashed", borderWidth: 2 }}
                 disabled={isFlashing}
               >
-                {file ? file.name : "Or select custom .bin file"}
+                {file && !selectedFirmware
+                  ? file.name
+                  : "Or select custom .bin file"}
                 <input
                   type="file"
                   hidden
@@ -236,7 +274,6 @@ const FirmwareUploader: React.FC = () => {
           </Accordion>
         </Grid>
 
-        {/* Step 2: Bootloader toggle + confirmation */}
         <Grid size={{ xs: 12 }}>
           <Accordion
             expanded={bootOpen}
@@ -248,6 +285,13 @@ const FirmwareUploader: React.FC = () => {
                 <Typography variant="subtitle2">
                   Step 2 — Bootloader mode
                 </Typography>
+                {file && (
+                  <Chip
+                    size="small"
+                    color={bootloaderRequired ? "warning" : "success"}
+                    label={bootloaderRequired ? "Required" : "Not required"}
+                  />
+                )}
                 {bootConfirmed && (
                   <Chip size="small" color="success" label="Confirmed" />
                 )}
@@ -255,12 +299,11 @@ const FirmwareUploader: React.FC = () => {
             </AccordionSummary>
 
             <AccordionDetails>
-              {/* Toggle bootloader requirement */}
               <FormControlLabel
                 control={
                   <Checkbox
                     checked={bootloaderRequired}
-                    onChange={(e) => setBootloaderRequired(e.target.checked)}
+                    onChange={(e) => handleBootloaderToggle(e.target.checked)}
                   />
                 }
                 label="Manual bootloader required (hold BOOT + RESET)"
@@ -270,13 +313,11 @@ const FirmwareUploader: React.FC = () => {
                 color="text.secondary"
                 sx={{ display: "block", mb: 2, ml: 3 }}
               >
-                Some boards, like LOLIN S2 Mini, must be manually set into
-                bootloader mode by holding BOOT and pressing RESET. This is
-                required for flashing and is not related to any software
-                settings.
+                {selectedBoard === "LOLIN S2 Mini" || bootloaderRequired
+                  ? "LOLIN S2 Mini usually needs manual bootloader mode: hold BOOT and press RESET before flashing."
+                  : "ESP32-S3 Dev Module can usually flash with auto-reset over USB. Enable this only if auto-reset fails."}
               </Typography>
 
-              {/* Only show confirmation if bootloader is required */}
               {bootloaderRequired && (
                 <>
                   <Alert severity="warning" sx={{ my: 2 }}>
@@ -288,34 +329,30 @@ const FirmwareUploader: React.FC = () => {
                     control={
                       <Checkbox
                         checked={bootConfirmed}
-                        onChange={(e) => {
-                          const checked = e.target.checked;
-                          setBootConfirmed(checked);
-
-                          if (checked) {
-                            setBootOpen(false);
-                            setFlashOpen(true);
-                            // setStep("flash");
-                          } else {
-                            setFlashOpen(false);
-                            // setStep("bootloader");
-                          }
-                        }}
+                        onChange={(e) =>
+                          handleBootConfirmed(e.target.checked)
+                        }
                       />
                     }
                     label="I have placed the device in bootloader mode"
                   />
                 </>
               )}
+
+              {!bootloaderRequired && file && (
+                <Alert severity="success" sx={{ mt: 1 }}>
+                  No manual bootloader step for this board. Continue to flash.
+                </Alert>
+              )}
             </AccordionDetails>
           </Accordion>
         </Grid>
 
-        {/* Step 3: Flash */}
         <Grid size={{ xs: 12 }}>
           <Accordion
             expanded={flashOpen}
-            disabled={bootloaderRequired && !bootConfirmed}
+            disabled={!canFlash || isFlashing}
+            onChange={(_, expanded) => setFlashOpen(expanded)}
           >
             <AccordionSummary expandIcon={<ExpandMoreIcon />}>
               <Stack direction="row" spacing={1} alignItems="center">
@@ -341,7 +378,7 @@ const FirmwareUploader: React.FC = () => {
                 variant="contained"
                 startIcon={<FlashOnIcon />}
                 onClick={handleConnectAndFlash}
-                disabled={(bootloaderRequired && !bootConfirmed) || isFlashing}
+                disabled={!canFlash || isFlashing}
               >
                 {isFlashing ? "Flashing…" : "Connect & Flash"}
               </Button>
@@ -376,29 +413,35 @@ const FirmwareUploader: React.FC = () => {
             <AccordionDetails>
               <Typography variant="body2" sx={{ mb: 1 }}>
                 Firmware may also be uploaded manually using the Arduino IDE.
-                This path exists as a fallback and is not required for normal
-                operation.
               </Typography>
 
               <Typography variant="body2" component="ul" sx={{ pl: 2 }}>
                 <li>Install the Arduino IDE.</li>
                 <li>
-                  Install the appropriate board package via Boards Manager, e.g
-                  esp32 by espressif systems.
+                  Install the esp32 board package (Espressif Systems) via Boards
+                  Manager.
                 </li>
                 <li>
                   Install the NeopixelCommander library via Library Manager.
                 </li>
-                <li>Choose one of the example sketches from the library</li>
-                <li>Select the correct board and upload the example sketch.</li>
+                <li>
+                  Open <strong>File → Examples → NeopixelCommander → Basic</strong>.
+                </li>
+                <li>
+                  Select your board: <strong>LOLIN S2 Mini</strong> or{" "}
+                  <strong>ESP32S3 Dev Module</strong> (enable USB CDC On Boot for
+                  S3), then upload.
+                </li>
               </Typography>
 
               <Typography
                 variant="caption"
                 color="text.secondary"
-                sx={{ mt: 1 }}
+                sx={{ mt: 1, display: "block" }}
               >
-                Some boards require manual bootloader mode during upload. E.g. for a LOLIN S2 Mini hold BOOT and press RESET to enter bootloader mode.
+                LOLIN S2 Mini: hold BOOT and press RESET to enter bootloader
+                mode if upload fails. ESP32-S3 Dev Module usually uploads over
+                USB without that step.
               </Typography>
             </AccordionDetails>
           </Accordion>

@@ -17,6 +17,10 @@ jobs:
           - fqbn: "esp32:esp32:lolin_s2_mini"
             platform: "esp32:esp32"
             name: "ESP32-S2-Mini"
+          - fqbn: "esp32:esp32:esp32s3:CDCOnBoot=cdc"
+            platform: "esp32:esp32"
+            name: "ESP32-S3-Dev"
+
 
     steps:
       - name: Checkout repository

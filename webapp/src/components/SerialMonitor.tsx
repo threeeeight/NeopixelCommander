@@ -1,7 +1,11 @@
 import {
   Box,
   Button,
+  FormControl,
   IconButton,
+  InputLabel,
+  MenuItem,
+  Select,
   Stack,
   TextField,
   Typography,
@@ -16,6 +20,8 @@ import { useSerialStore } from "../stores/serial";
 import Console from "./SerialConsole";
 import { useState } from "react";
 
+const COLOR_ORDERS = ["GRB", "RGB", "RBG", "GBR", "BRG", "BGR"] as const;
+
 export default function SerialMonitor() {
   const { isConnected, connect, disconnect, send } = useSerialStore();
 
@@ -24,6 +30,7 @@ export default function SerialMonitor() {
   const [password, setPassword] = useState("");
   const [pin, setPin] = useState("2");
   const [pixelCount, setPixelCount] = useState("64");
+  const [colorOrder, setColorOrder] = useState<string>("GRB");
 
   const handleSendCredentials = async () => {
     if (!ssid.trim() && !password.trim()) return;
@@ -64,7 +71,8 @@ export default function SerialMonitor() {
       pinNum > 48 ||
       !Number.isInteger(countNum) ||
       countNum < 1 ||
-      countNum > 1024
+      countNum > 1024 ||
+      !COLOR_ORDERS.includes(colorOrder as (typeof COLOR_ORDERS)[number])
     ) {
       return;
     }
@@ -74,6 +82,7 @@ export default function SerialMonitor() {
         id: 1,
         pin: pinNum,
         pixelCount: countNum,
+        colorOrder,
       }),
     );
   };
@@ -84,7 +93,8 @@ export default function SerialMonitor() {
     Number(pin) <= 48 &&
     Number.isInteger(Number(pixelCount)) &&
     Number(pixelCount) >= 1 &&
-    Number(pixelCount) <= 1024;
+    Number(pixelCount) <= 1024 &&
+    COLOR_ORDERS.includes(colorOrder as (typeof COLOR_ORDERS)[number]);
 
   return (
     <Box sx={{ p: 1 }}>
@@ -162,6 +172,21 @@ export default function SerialMonitor() {
                 inputProps={{ min: 1, max: 1024 }}
                 sx={{ width: 140 }}
               />
+              <FormControl size="small" sx={{ minWidth: 120 }}>
+                <InputLabel id="color-order-label">Color order</InputLabel>
+                <Select
+                  labelId="color-order-label"
+                  label="Color order"
+                  value={colorOrder}
+                  onChange={(e) => setColorOrder(e.target.value)}
+                >
+                  {COLOR_ORDERS.map((order) => (
+                    <MenuItem key={order} value={order}>
+                      {order}
+                    </MenuItem>
+                  ))}
+                </Select>
+              </FormControl>
               <IconButton
                 onClick={handleSendStripConfig}
                 disabled={!stripConfigValid}
