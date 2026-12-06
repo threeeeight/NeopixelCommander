@@ -1,5 +1,6 @@
 #pragma once
 #include <WiFi.h>
+#include <esp_mac.h>
 
 
 // Add this to your NeopixelCommander class
@@ -55,9 +56,12 @@ struct Command
 };
 
 
+// Number derived from the chip's factory MAC, stable across reboots and
+// different per board. esp_read_mac() works before WiFi has started (unlike
+// WiFi.macAddress()) and returns the bytes in the usual order.
 uint32_t macToNumber() {
   uint8_t mac[6];
-  WiFi.macAddress(mac);
+  esp_read_mac(mac, ESP_MAC_WIFI_STA);
 
   uint32_t v = 0;
   for (int i = 0; i < 6; ++i) {

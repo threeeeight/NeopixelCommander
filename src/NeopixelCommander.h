@@ -5,6 +5,7 @@
 #include <Preferences.h>
 #include <AsyncTCP.h>
 #include <ESPAsyncWebServer.h>
+#include <ESPmDNS.h>
 #include <Adafruit_NeoPixel.h>
 #include <ArduinoJson.h>
 #include "./helpers.h"
@@ -29,6 +30,21 @@ public:
 
   void setConnectTimeout(uint32_t ms) { _connectTimeoutMs = ms; }
 
+  // Limits the WiFi transmit power, applied every time the WiFi mode changes.
+  // Boards like the Lolin S2 Mini can't sustain full power: their access point
+  // stays invisible and station connects fail. WIFI_POWER_8_5dBm fixes that.
+  // Call before begin(). Without a call the ESP32 default is kept.
+  void setWiFiTxPower(wifi_power_t power)
+  {
+    _txPower = power;
+    _txPowerSet = true;
+  }
+
+  // mDNS / DHCP name: the board answers at http://<hostname>.local/. Defaults to
+  // the fallback access point name in lowercase (e.g. "neopixels-1234").
+  void setHostname(const String &hostname) { _hostname = sanitizeHostname(hostname); }
+  String getHostname() const { return _hostname; }
+
   void begin()
   {
     Serial.begin(115200);
@@ -40,6 +56,8 @@ public:
 
     loadStripConfigFromPreferences();
     initNeopixels();
+    if (_hostname.length() == 0)
+      _hostname = sanitizeHostname(_fallbackSsid);
     initWifi();
     loadStoredJsCodeFromPreferences();
     initWebServer();
@@ -51,6 +69,14 @@ public:
       Serial.printf("Strip config: pin=%u pixels=%u colorOrder=%s\n", _pin, _numPixels, _colorOrder.c_str());
       Serial.printf("WebSocket endpoint: ws://%s/ws\n", ip.toString().c_str());
       Serial.printf("HTTP ping endpoint: http://%s/ping\n", ip.toString().c_str());
+      Serial.printf("mDNS name: http://%s.local/\n", _hostname.c_str());
+      uint8_t mac[6];
+      esp_read_mac(mac, ESP_MAC_WIFI_STA);
+      Serial.printf("MAC: %02x:%02x:%02x:%02x:%02x:%02x (device number %u)\n", mac[0], mac[1], mac[2], mac[3],
+                    mac[4], mac[5], (unsigned)macToNumber());
+#ifdef NEOPIXELCOMMANDER_HAS_WEBAPP
+      Serial.printf("Neopixel Blocks web app: http://%s/ or http://%s.local/\n", ip.toString().c_str(), _hostname.c_str());
+#endif
     }
   }
 
@@ -58,6 +84,14 @@ public:
   {
     checkSerialCommands();
     _ws.cleanupClients();
+    // setCredentials replies first and reconnects here, so the reply still
+    // reaches a client connected over WiFi before the network changes.
+    if (_wifiReconnectAt != 0 && millis() >= _wifiReconnectAt)
+    {
+      _wifiReconnectAt = 0;
+      Serial.println("Reconnecting with new WiFi credentials...");
+      initWifi();
+    }
     if (_executeStoredCode && _lastPing == 0 && (millis() > _executeStoredCodeAfterBootInactivityDuration))
     {
       Serial.print("no ping in ");
@@ -70,6 +104,13 @@ public:
       }
     }
 
+    if (_useFallbackCredentials && _lastPing == 0 && (millis() > _useFallbackCredentialsAfterBootInactivityDuration) &&
+        _wifiState == WIFI_STATE_AP_MODE && _apIsFallback)
+    {
+      // Already serving the fallback access point: restarting it would only
+      // drop clients that are still loading the page.
+      _useFallbackCredentials = false;
+    }
     if (_useFallbackCredentials && _lastPing == 0 && (millis() > _useFallbackCredentialsAfterBootInactivityDuration))
     {
       Serial.print("no ping in "); 
@@ -146,6 +187,8 @@ public:
     Serial.printf("Trying STA connect to '%s'\n", _ssid.c_str());
 
     WiFi.mode(WIFI_STA);
+    applyTxPower();
+    WiFi.setHostname(_hostname.c_str());
     WiFi.begin(_ssid.c_str(), _password.c_str());
 
     uint32_t start = millis();
@@ -166,37 +209,21 @@ public:
     if (staConnected)
     {
       _wifiState = WIFI_STATE_CONNECTED;
+      _apIsFallback = false;
 
       if (DEBUG_LOGGING)
         Serial.printf("\nConnected as STA. IP: %s\n", WiFi.localIP().toString().c_str());
+      startMdns();
     }
     else
     {
       if (DEBUG_LOGGING)
-        Serial.printf("\nSTA connect failed after %u ms. Starting SoftAP with SSID '%s'\n",
-                      (unsigned)_connectTimeoutMs, _ssid.c_str());
-
-      if (_password.length() >= 8)
-      {
-        WiFi.mode(WIFI_AP_STA);
-        if (!WiFi.softAP(_ssid.c_str(), _password.c_str()))
-        {
-          if (DEBUG_LOGGING)
-            Serial.println("softAP() failed. Falling back to open AP.");
-          WiFi.softAP(_ssid.c_str());
-        }
-      }
-      else
-      {
-        if (DEBUG_LOGGING)
-          Serial.println("Password too short for WPA2. Starting open AP.");
-        WiFi.mode(WIFI_AP);
-        WiFi.softAP(_ssid.c_str());
-      }
-
-      delay(500);
-      if (DEBUG_LOGGING)
-        Serial.printf("SoftAP active. AP IP: %s\n", WiFi.softAPIP().toString().c_str());
+        Serial.printf("\nSTA connect to '%s' failed after %u ms. Starting fallback access point.\n",
+                      _ssid.c_str(), (unsigned)_connectTimeoutMs);
+      // Stop the station from retrying: an access point next to a station that
+      // keeps scanning hops channels and is hard to find.
+      WiFi.disconnect(true);
+      initAPMode();
     }
 
     return true;
@@ -215,6 +242,7 @@ public:
     if (apPassword.length() >= 8)
     {
       WiFi.mode(WIFI_AP);
+      applyTxPower();
       if (!WiFi.softAP(apSSID.c_str(), apPassword.c_str()))
       {
         if (DEBUG_LOGGING)
@@ -238,6 +266,7 @@ public:
         Serial.println("Password too short for WPA2 (needs 8+ chars). Starting open AP.");
       }
       WiFi.mode(WIFI_AP);
+      applyTxPower();
       WiFi.softAP(apSSID.c_str());
     }
 
@@ -249,6 +278,40 @@ public:
       Serial.printf("  IP Address: %s\n", WiFi.softAPIP().toString().c_str());
       Serial.printf("  Connect to this network and visit: http://%s\n", WiFi.softAPIP().toString().c_str());
     }
+    _apIsFallback = true;
+    startMdns();
+  }
+
+  void startMdns()
+  {
+    MDNS.end();
+    if (MDNS.begin(_hostname.c_str()))
+    {
+      MDNS.addService("http", "tcp", 80);
+      if (DEBUG_LOGGING)
+        Serial.printf("mDNS: http://%s.local/\n", _hostname.c_str());
+    }
+    else if (DEBUG_LOGGING)
+    {
+      Serial.println("mDNS start failed");
+    }
+  }
+
+  // Lowercase letters, digits and '-', at most 32 characters; "neopixel" if empty.
+  static String sanitizeHostname(const String &name)
+  {
+    String out;
+    for (size_t i = 0; i < name.length() && out.length() < 32; i++)
+    {
+      char c = tolower(name[i]);
+      if ((c >= 'a' && c <= 'z') || (c >= '0' && c <= '9'))
+        out += c;
+      else if ((c == '-' || c == '_' || c == ' ') && out.length() > 0 && !out.endsWith("-"))
+        out += '-';
+    }
+    while (out.endsWith("-"))
+      out.remove(out.length() - 1);
+    return out.length() > 0 ? out : String("neopixel");
   }
 
   bool initNeopixels()
@@ -483,8 +546,39 @@ public:
         // }
       } });
 
+    initWebApp();
+
     _server.begin();
     return true;
+  }
+
+  // Serves the NeopixelBlocks web app when the sketch includes
+  // <NeopixelCommanderWebApp.h> before this header. The files are stored gzipped
+  // in flash and sent as-is with Content-Encoding: gzip. Without that include
+  // nothing is registered and the firmware behaves exactly as before.
+  void initWebApp()
+  {
+#ifdef NEOPIXELCOMMANDER_HAS_WEBAPP
+    for (size_t i = 0; i < NEOPIXELCOMMANDER_WEBAPP_FILE_COUNT; i++)
+    {
+      const NeopixelCommanderWebAppFile *file = &NEOPIXELCOMMANDER_WEBAPP_FILES[i];
+      auto handler = [file](AsyncWebServerRequest *request)
+      {
+        AsyncWebServerResponse *response =
+            request->beginResponse(200, file->contentType, file->data, file->length);
+        response->addHeader("Content-Encoding", "gzip");
+        // Hashed asset names never change content; index.html must be revalidated.
+        bool hashedAsset = strncmp(file->path, "/assets/", 8) == 0;
+        response->addHeader("Cache-Control", hashedAsset ? "public, max-age=31536000, immutable" : "no-cache");
+        request->send(response);
+      };
+      _server.on(file->path, HTTP_GET, handler);
+      if (strcmp(file->path, "/index.html") == 0)
+      {
+        _server.on("/", HTTP_GET, handler);
+      }
+    }
+#endif
   }
   bool stopWebServer()
   {
@@ -657,6 +751,19 @@ private:
   CTinyJS *_js;
 
   uint32_t _connectTimeoutMs;
+  String _hostname;
+  bool _apIsFallback = false;
+  uint32_t _wifiReconnectAt = 0;
+  wifi_power_t _txPower = WIFI_POWER_19_5dBm;
+  bool _txPowerSet = false;
+
+  void applyTxPower()
+  {
+    if (_txPowerSet)
+    {
+      WiFi.setTxPower(_txPower);
+    }
+  }
 
   String _storedJsCode;
   bool _executeStoredCode = false;
@@ -718,7 +825,7 @@ private:
 
     _preferences.end();
 
-    if (ssidWritten == 0 || passWritten == 0 || flagWritten == 0)
+    if (ssidWritten == 0 || (password.length() > 0 && passWritten == 0) || flagWritten == 0)
     {
       Serial.println("Failed to write credentials!");
       return false;
@@ -942,20 +1049,33 @@ private:
       String ssid = doc["ssid"] | "";
       String password = doc["password"] | "";
 
-      if (ssid.length() == 0 || password.length() == 0)
+      // An empty password is fine for open networks; WPA2 needs 8-63 characters.
+      if (ssid.length() == 0 || ssid.length() > 32 || password.length() > 63 ||
+          (password.length() > 0 && password.length() < 8))
       {
-        reply("{\"status\":\"error\",\"error\":\"missing_credentials\"}");
+        reply("{\"status\":\"error\",\"error\":\"invalid_credentials\"}");
         return;
       }
 
       _ssid = ssid;
       _password = password;
 
-      saveNetworkCredentialsToPreferences(_ssid, _password);
+      if (!saveNetworkCredentialsToPreferences(_ssid, _password))
+      {
+        reply("{\"status\":\"error\",\"error\":\"save_failed\"}");
+        return;
+      }
 
-      Serial.println("Updated WiFi credentials. Reconnecting...");
-      initWifi();
-      reply("{\"status\":\"ok\"}");
+      Serial.println("Updated WiFi credentials. Reconnecting shortly...");
+      // No "ack": clients match this reply to their request by its "hostname".
+      JsonDocument response;
+      response["status"] = "ok";
+      response["ssid"] = _ssid;
+      response["hostname"] = _hostname;
+      String buf;
+      serializeJson(response, buf);
+      reply(buf.c_str());
+      _wifiReconnectAt = millis() + 1000;
       return;
     }
 
