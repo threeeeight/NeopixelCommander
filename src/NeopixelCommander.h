@@ -12,6 +12,7 @@
 
 #include "TinyJS.h"
 #include "TinyJS_Functions.h"
+#include "TinyJS_Extras.h"
 
 #define COMMANDS_PER_LOOP 10
 #define DEBUG_LOGGING true
@@ -640,20 +641,29 @@ public:
     CScriptVar *b = var->getParameter("b");
     if (!r || !g || !b)
       return;
-    Serial.printf("js_setAllPixelColor called: r=%d, g=%d, b=%d\n", r->getInt(), g->getInt(), b->getInt());
     for (int i = 0; i < self->_strip.numPixels(); i++)
     {
       self->_strip.setPixelColor(i, self->_strip.Color(r->getInt(), g->getInt(), b->getInt()));
     }
   }
 
+  static void js_random(CScriptVar *var, void *userdata)
+  {
+    // Hardware RNG: rand() is unseeded and repeats the same sequence after every boot
+    var->getReturnVar()->setDouble(esp_random() / 4294967296.0);
+  }
+
   bool initJs()
   {
     registerFunctions(_js);
+    registerTinyJsExtras(_js);
+    _js->addNative("function Math.random()", &NeopixelCommander::js_random, this);
     _js->addNative("function clear()", &NeopixelCommander::js_clear, this);
     _js->addNative("function show()", &NeopixelCommander::js_show, this);
     _js->addNative("function setPixelColor(index, r, g, b)", &NeopixelCommander::js_setPixelColor, this);
     _js->addNative("function setAllPixelColor(r, g, b)", &NeopixelCommander::js_setAllPixelColor, this);
+    // Name used by Neopixel Blocks' "set all pixels" block
+    _js->addNative("function setColor(r, g, b)", &NeopixelCommander::js_setAllPixelColor, this);
     _js->addNative("function delay(value)", &NeopixelCommander::js_delay, this);
 
     try
