@@ -16,7 +16,7 @@ interface SerialOptions {
 
 interface Navigator {
   serial: {
-    requestPort: (options?: any) => Promise<SerialPort>;
+    requestPort: (options?: { filters?: { usbVendorId?: number; usbProductId?: number }[] }) => Promise<SerialPort>;
     getPorts: () => Promise<SerialPort[]>;
   };
 }

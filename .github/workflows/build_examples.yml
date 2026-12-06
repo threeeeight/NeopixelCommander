@@ -90,10 +90,19 @@ jobs:
             example_dir=$(dirname "$sketch")
             example_name=$(basename "$example_dir")
 
-            echo "Compiling $example_name..."
+            fqbn="${{ matrix.board.fqbn }}"
+            # The WebApp example embeds the Neopixel Blocks bundle and needs the 3 MB app partition
+            if [ "$example_name" = "WebApp" ]; then
+              case "$fqbn" in
+                *:*:*:*) fqbn="${fqbn},PartitionScheme=huge_app" ;;
+                *) fqbn="${fqbn}:PartitionScheme=huge_app" ;;
+              esac
+            fi
+
+            echo "Compiling $example_name ($fqbn)..."
 
             arduino-cli compile \
-              --fqbn ${{ matrix.board.fqbn }} \
+              --fqbn "$fqbn" \
               --output-dir "compiled_binaries/${example_name}_${{ matrix.board.name }}" \
               "$example_dir"
 

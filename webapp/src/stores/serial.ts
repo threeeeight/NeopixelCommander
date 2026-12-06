@@ -9,6 +9,16 @@ import availableFirmware from "./firmware.json";
 
 /* ----------------------------- Types ----------------------------- */
 
+export type FirmwarePreset = {
+  label: string;
+  path: string;
+  description: string;
+  board: string;
+  requiresBootloader: boolean;
+  /** Flash offset; defaults to the app partition (0x10000) */
+  address?: number;
+};
+
 type LogType = "send" | "receive" | "error" | "system";
 
 interface LogEntry {
@@ -37,7 +47,7 @@ interface SerialState {
   log: LogEntry[];
   flashProgress: FlashProgress | null;
   chipInfo: string;
-  availableFirmware: any[];
+  availableFirmware: FirmwarePreset[];
 
   init: () => void;
 
@@ -102,7 +112,9 @@ export const useSerialStore = create<SerialState>()(
           if (done) break;
           if (value) addLog(value, "receive");
         }
-      } catch {}
+      } catch {
+        // reader cancelled on disconnect
+      }
     };
 
     const startMonitoring = async () => {
@@ -149,13 +161,13 @@ export const useSerialStore = create<SerialState>()(
       // Abort the pipes first (this will throw AbortErrors, which is expected)
       try {
         readerAbortController?.abort();
-      } catch (e) {
+      } catch {
         // Expected abort error, ignore
       }
       
       try {
         writerAbortController?.abort();
-      } catch (e) {
+      } catch {
         // Expected abort error, ignore
       }
       
@@ -290,7 +302,6 @@ export const useSerialStore = create<SerialState>()(
             debugLogging: false,
           });
 
-          let chip: string;
 
           // try {
           //   await transport.connect(115200);
@@ -303,7 +314,7 @@ export const useSerialStore = create<SerialState>()(
           //   chip = await loader.main("no_reset");
           // }
 
-          chip = await loader.main(
+          const chip = await loader.main(
             manualBootloaderRequired ? "no_reset" : "default_reset"
           );
           set({ chipInfo: chip });
@@ -344,10 +355,14 @@ export const useSerialStore = create<SerialState>()(
           try {
             await transport?.disconnect();
             await transport?.waitForUnlock(1500);
-          } catch {}
+          } catch {
+            // transport already closed
+          }
           try {
             await port?.close();
-          } catch {}
+          } catch {
+            // port already closed
+          }
           set({ isFlashing: false });
           addLog("Flash session closed.", "system");
         }

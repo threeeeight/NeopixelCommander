@@ -35,7 +35,7 @@ interface Parameter {
 interface Response {
   status?: number;
   description: string;
-  example: any;
+  example: unknown;
 }
 
 interface RestEndpoint {
@@ -58,10 +58,10 @@ interface WebSocketCommand {
   description: string;
   deprecated?: boolean;
   note?: string;
-  request: string | any;
+  request: unknown;
   requestType: 'text' | 'json';
   parameters?: Parameter[];
-  response?: any;
+  response?: unknown;
   responses?: Response[];
 }
 
@@ -234,16 +234,17 @@ const apiSpec: ApiSpec = {
       commands: [
         {
           name: "setCredentials",
-          description: "Set WiFi network credentials and save to preferences",
+          description: "Set WiFi network credentials and save to preferences. The board replies first, then joins the network about one second later. Afterwards it is reachable at http://<hostname>.local/ (mDNS). If joining fails it falls back to its own access point.",
           request: { cmd: "setCredentials", ssid: "YourNetworkName", password: "YourPassword" },
           requestType: "json",
           parameters: [
-            { name: "ssid", type: "string", required: true, description: "WiFi network SSID" },
-            { name: "password", type: "string", required: true, description: "WiFi network password" }
+            { name: "ssid", type: "string", required: true, description: "WiFi network SSID (1–32 characters)" },
+            { name: "password", type: "string", required: false, description: "WiFi network password (8–63 characters), empty for open networks" }
           ],
           responses: [
-            { description: "Success", example: { status: "ok" } },
-            { description: "Error - missing credentials", example: { status: "error", error: "missing_credentials" } }
+            { description: "Success", example: { status: "ok", ssid: "YourNetworkName", hostname: "neopixels-755" } },
+            { description: "Error - invalid credentials", example: { status: "error", error: "invalid_credentials" } },
+            { description: "Error - save failed", example: { status: "error", error: "save_failed" } }
           ]
         },
         {
@@ -355,7 +356,7 @@ const apiSpec: ApiSpec = {
   ]
 };
 
-const CodeBlock: React.FC<{ code: string | any }> = ({ code }) => {
+const CodeBlock: React.FC<{ code: unknown }> = ({ code }) => {
   const [copied, setCopied] = useState(false);
   
   const handleCopy = () => {
@@ -382,7 +383,7 @@ const CodeBlock: React.FC<{ code: string | any }> = ({ code }) => {
 };
 
 const MethodChip: React.FC<{ method: string }> = ({ method }) => {
-  const colors: Record<string, any> = {
+  const colors: Record<string, { bgcolor: string; color: string }> = {
     GET: { bgcolor: '#2196f3', color: 'white' },
     POST: { bgcolor: '#4caf50', color: 'white' },
     PUT: { bgcolor: '#ff9800', color: 'white' },
@@ -437,7 +438,7 @@ const EndpointCard: React.FC<{ endpoint: RestEndpoint }> = ({ endpoint }) => {
                     <Chip label={response.status} size="small" color={response.status && response.status >= 200 && response.status < 300 ? 'success' : 'error'} sx={{ fontWeight: 600 }} />
                     <Typography variant="body2" color="text.secondary">{response.description}</Typography>
                   </Stack>
-                  {response.example && <CodeBlock code={response.example} />}
+                  {response.example != null && <CodeBlock code={response.example} />}
                 </Box>
               ))}
             </Stack>
@@ -489,7 +490,7 @@ const WebSocketCommandCard: React.FC<{ command: WebSocketCommand }> = ({ command
             </Typography>
             <CodeBlock code={command.request} />
           </Box>
-          {command.response && (
+          {command.response != null && (
             <Box>
               <Typography variant="subtitle2" gutterBottom fontWeight={600}>Response</Typography>
               <CodeBlock code={command.response} />
@@ -502,7 +503,7 @@ const WebSocketCommandCard: React.FC<{ command: WebSocketCommand }> = ({ command
                 {command.responses.map((response, idx) => (
                   <Box key={idx}>
                     <Typography variant="body2" color="text.secondary" mb={1}>{response.description}</Typography>
-                    {response.example && <CodeBlock code={response.example} />}
+                    {response.example != null && <CodeBlock code={response.example} />}
                   </Box>
                 ))}
               </Stack>

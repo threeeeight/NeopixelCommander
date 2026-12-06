@@ -55,9 +55,17 @@ jobs:
 
           for sketch in "${sketches[@]}"; do
             sketch_name=$(basename "$sketch")
-            echo "Building $sketch_name for ${{ matrix.board.name }}"
+            fqbn="${{ matrix.board.fqbn }}"
+            # The WebApp example embeds the Neopixel Blocks bundle and needs the 3 MB app partition
+            if [ "$sketch_name" = "WebApp" ]; then
+              case "$fqbn" in
+                *:*:*:*) fqbn="${fqbn},PartitionScheme=huge_app" ;;
+                *) fqbn="${fqbn}:PartitionScheme=huge_app" ;;
+              esac
+            fi
+            echo "Building $sketch_name for ${{ matrix.board.name }} ($fqbn)"
             arduino-cli compile \
-              --fqbn ${{ matrix.board.fqbn }} \
+              --fqbn "$fqbn" \
               "$sketch" \
               --output-dir build/"$sketch_name"
           done
@@ -77,6 +85,14 @@ jobs:
             fi
             # Matches webapp firmware.json: {board}_Basic_Basic.ino.bin
             cp "$app_bin" "binaries/${BOARD_NAME}_${sketch_name}_${sketch_name}.ino.bin"
+
+            # Merged image (bootloader + partition table + app) for flashing at 0x0.
+            # Needed when the partition scheme differs from the default. Trailing 0xFF padding is trimmed.
+            merged_bin="$sketch_dir/${sketch_name}.ino.merged.bin"
+            if [ "$sketch_name" = "WebApp" ] && [ -f "$merged_bin" ]; then
+              python3 -c 'import sys; d=open(sys.argv[1],"rb").read().rstrip(b"\xff"); d+=b"\xff"*(-len(d)%4); open(sys.argv[2],"wb").write(d)' \
+                "$merged_bin" "binaries/${BOARD_NAME}_${sketch_name}_${sketch_name}.ino.merged.bin"
+            fi
           done
 
           ls -la binaries/
@@ -85,6 +101,49 @@ jobs:
         with:
           name: esp32-binaries-${{ matrix.board.name }}
           path: binaries/*.bin
+  deploy-pages:
+    needs: build
+    runs-on: ubuntu-latest
+    if: github.event_name == 'push' && github.ref == 'refs/heads/main'
+    permissions:
+      contents: read
+      pages: write
+      id-token: write
+    concurrency:
+      group: "pages"
+      cancel-in-progress: true
+    defaults:
+      run:
+        working-directory: webapp
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+      - name: Download firmware binaries
+        uses: actions/download-artifact@v4
+        with:
+          path: webapp/public/firmware
+          pattern: esp32-binaries-*
+          merge-multiple: true
+      - name: Setup Node
+        uses: actions/setup-node@v4
+        with:
+          node-version: 20
+          cache: "npm"
+          cache-dependency-path: webapp/package-lock.json
+      - name: Install dependencies
+        run: npm ci
+      - name: Build WebApp
+        run: |
+          ls -la public/firmware
+          npm run build
+      - name: Configure Pages
+        uses: actions/configure-pages@v5
+      - name: Upload build output
+        uses: actions/upload-pages-artifact@v3
+        with:
+          path: webapp/dist
+      - name: Deploy
+        uses: actions/deploy-pages@v4
   release:
     needs: build
     runs-on: ubuntu-latest

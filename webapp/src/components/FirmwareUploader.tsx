@@ -23,16 +23,9 @@ import {
   FlashOn as FlashOnIcon,
   ExpandMore as ExpandMoreIcon,
 } from "@mui/icons-material";
-import { useSerialStore } from "../stores/serial";
+import { useSerialStore, type FirmwarePreset } from "../stores/serial";
 import Console from "./SerialConsole";
-
-type FirmwarePreset = {
-  label: string;
-  path: string;
-  description: string;
-  board: string;
-  requiresBootloader: boolean;
-};
+import { flashAddressFor, formatFlashAddress } from "../utils/flashAddress";
 
 const FirmwareUploader: React.FC = () => {
   const {
@@ -48,6 +41,7 @@ const FirmwareUploader: React.FC = () => {
   } = useSerialStore();
 
   const [file, setFile] = useState<File | null>(null);
+  const [flashAddress, setFlashAddress] = useState(flashAddressFor(""));
   const [selectedFirmware, setSelectedFirmware] = useState("");
   const [selectedBoard, setSelectedBoard] = useState("");
 
@@ -61,11 +55,13 @@ const FirmwareUploader: React.FC = () => {
 
   const logEndRef = useRef<HTMLDivElement>(null);
 
-  useEffect(() => init(), [init]);
-  useEffect(
-    () => logEndRef.current?.scrollIntoView({ behavior: "smooth" }),
-    [log],
-  );
+  useEffect(() => {
+    init();
+  }, [init]);
+  // Block bodies: effects must not return values (scrollIntoView returns a Promise in newer browsers)
+  useEffect(() => {
+    logEndRef.current?.scrollIntoView({ behavior: "smooth" });
+  }, [log]);
 
   const applyBootloaderMode = (required: boolean) => {
     setBootloaderRequired(required);
@@ -84,6 +80,7 @@ const FirmwareUploader: React.FC = () => {
     if (!f || !f.name.endsWith(".bin")) return;
 
     setFile(f);
+    setFlashAddress(flashAddressFor(f.name));
     setSelectedFirmware("");
     setSelectedBoard("");
     setFwOpen(false);
@@ -106,6 +103,7 @@ const FirmwareUploader: React.FC = () => {
       });
 
       setFile(f);
+      setFlashAddress(flashAddressFor(f.name, fw.address));
       setFwOpen(false);
       applyBootloaderMode(fw.requiresBootloader);
     } catch {
@@ -131,7 +129,7 @@ const FirmwareUploader: React.FC = () => {
     if (!file || (bootloaderRequired && !bootConfirmed)) return;
 
     try {
-      await flashFirmware(file, bootloaderRequired);
+      await flashFirmware(file, bootloaderRequired, flashAddress);
     } catch (err) {
       console.error(err);
     }
@@ -197,6 +195,11 @@ const FirmwareUploader: React.FC = () => {
                       color="success"
                       label={`${(file.size / 1024).toFixed(2)} KB`}
                     />
+                    <Chip
+                      size="small"
+                      variant="outlined"
+                      label={`@ ${formatFlashAddress(flashAddress)}`}
+                    />
                   </>
                 )}
               </Stack>
@@ -206,7 +209,7 @@ const FirmwareUploader: React.FC = () => {
               <Box
                 sx={{ display: "flex", flexDirection: "column", gap: 2, mb: 2 }}
               >
-                {(availableFirmware as FirmwarePreset[]).map((fw) => (
+                {availableFirmware.map((fw) => (
                   <Button
                     key={fw.label}
                     variant={
@@ -431,6 +434,12 @@ const FirmwareUploader: React.FC = () => {
                   Select your board: <strong>LOLIN S2 Mini</strong> or{" "}
                   <strong>ESP32S3 Dev Module</strong> (enable USB CDC On Boot for
                   S3), then upload.
+                </li>
+                <li>
+                  To serve Neopixel Blocks from the board, open{" "}
+                  <strong>File → Examples → NeopixelCommander → WebApp</strong>{" "}
+                  instead and set <strong>Tools → Partition Scheme → Huge APP
+                  (3MB No OTA/1MB SPIFFS)</strong> before uploading.
                 </li>
               </Typography>
 
