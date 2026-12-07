@@ -101,7 +101,7 @@ public:
       _executeStoredCode = false;
       if (_storedJsCode.length() > 0)
       {
-        _js->execute(_storedJsCode.c_str());
+        runJs(_storedJsCode);
       }
     }
 
@@ -370,11 +370,13 @@ public:
     _server.on("/ping", HTTP_GET, [this](AsyncWebServerRequest *request)
                { 
                 _lastPing = millis();
+                stopJs();
                 request->send(200, "application/json", "{\"status\":\"ok\",\"message\":\"pong\"}"); });
 
     _server.on("/ping", HTTP_POST, [this](AsyncWebServerRequest *request)
                { 
                 _lastPing = millis();
+                stopJs();
                 request->send(200, "application/json", "{\"status\":\"ok\",\"message\":\"pong\"}"); });
 
     _server.on("/api/setColor", HTTP_POST, [this](AsyncWebServerRequest *request)
@@ -594,6 +596,7 @@ public:
     NeopixelCommander *self = static_cast<NeopixelCommander *>(userdata);
     if (!self)
       return;
+    throwIfJsStopped(self);
 
     self->_strip.clear();
     // self->_strip.show();   // optional: update LEDs immediately
@@ -603,16 +606,31 @@ public:
     NeopixelCommander *self = static_cast<NeopixelCommander *>(userdata);
     if (!self)
       return;
+    throwIfJsStopped(self);
 
     self->_strip.show();
     // self->_strip.show();   // optional: update LEDs immediately
   }
   static void js_delay(CScriptVar *var, void *userdata)
   {
+    NeopixelCommander *self = static_cast<NeopixelCommander *>(userdata);
     CScriptVar *value = var->getParameter("value");
     if (!value)
       return;
-    delay(value->getInt());
+    int ms = value->getInt();
+    if (ms < 0)
+      ms = 0;
+    // Wait in short steps so a connecting client can stop the program
+    uint32_t start = millis();
+    while (true)
+    {
+      throwIfJsStopped(self);
+      uint32_t elapsed = millis() - start;
+      if (elapsed >= (uint32_t)ms)
+        break;
+      uint32_t step = (uint32_t)ms - elapsed;
+      delay(step > JS_DELAY_STEP_MS ? JS_DELAY_STEP_MS : step);
+    }
   }
   static void js_setPixelColor(CScriptVar *var, void *userdata)
   {
@@ -621,6 +639,7 @@ public:
     {
       return;
     }
+    throwIfJsStopped(self);
     CScriptVar *index = var->getParameter("index");
     CScriptVar *r = var->getParameter("r");
     CScriptVar *g = var->getParameter("g");
@@ -636,6 +655,7 @@ public:
     {
       return;
     }
+    throwIfJsStopped(self);
     CScriptVar *r = var->getParameter("r");
     CScriptVar *g = var->getParameter("g");
     CScriptVar *b = var->getParameter("b");
@@ -645,6 +665,50 @@ public:
     {
       self->_strip.setPixelColor(i, self->_strip.Color(r->getInt(), g->getInt(), b->getInt()));
     }
+  }
+
+  // Programs run synchronously inside loop(), which blocks command processing.
+  // Natives call this so a client connecting (or a serial command) ends the program.
+  static void throwIfJsStopped(NeopixelCommander *self)
+  {
+    if (!self || !self->_jsRunning)
+      return;
+    if (Serial.available())
+      self->_jsStopRequested = true;
+    if (self->_jsStopRequested)
+      throw new CScriptException(JS_STOPPED_MESSAGE);
+  }
+
+  // Ends a running program at its next delay/show/setPixelColor/clear call
+  void stopJs()
+  {
+    if (_jsRunning)
+      _jsStopRequested = true;
+  }
+
+  bool isJsRunning() const { return _jsRunning; }
+
+  // Runs a program to completion, or until stopJs(). Errors are logged, never thrown:
+  // an uncaught TinyJS exception would reset the board.
+  void runJs(const String &code)
+  {
+    _jsStopRequested = false;
+    _jsRunning = true;
+    try
+    {
+      _js->execute(code.c_str());
+      Serial.println("JS program finished");
+    }
+    catch (CScriptException *e)
+    {
+      if (_jsStopRequested)
+        Serial.println("JS program stopped by a client");
+      else
+        Serial.printf("JS program error: %s\n", e->text.c_str());
+      delete e;
+    }
+    _jsRunning = false;
+    _jsStopRequested = false;
   }
 
   static void js_random(CScriptVar *var, void *userdata)
@@ -763,6 +827,11 @@ private:
   uint32_t _connectTimeoutMs;
   String _hostname;
   bool _apIsFallback = false;
+  // Set from the network task, read by the program running in loop()
+  volatile bool _jsRunning = false;
+  volatile bool _jsStopRequested = false;
+  static constexpr uint32_t JS_DELAY_STEP_MS = 10;
+  static constexpr const char *JS_STOPPED_MESSAGE = "stopped";
   uint32_t _wifiReconnectAt = 0;
   wifi_power_t _txPower = WIFI_POWER_19_5dBm;
   bool _txPowerSet = false;
@@ -993,6 +1062,7 @@ private:
   {
     if (type == WS_EVT_CONNECT)
     {
+      stopJs();
       if (DEBUG_LOGGING)
         Serial.printf("WebSocket client #%u connected\n", client->id());
     }
@@ -1016,6 +1086,7 @@ private:
             Serial.printf("Received WebSocket ping from client #%u\n", client->id());
           }
           _lastPing = millis();
+          stopJs();
           client->text("{\"status\":\"ok\",\"message\":\"pong\"}");
           return;
         }
@@ -1044,6 +1115,9 @@ private:
 
     const char *cmd = doc["cmd"] | "";
     uint32_t id = doc["id"] | 0;
+
+    // Any client command takes over from a running program
+    stopJs();
 
     // ping
     if (strcmp(cmd, "ping") == 0)
