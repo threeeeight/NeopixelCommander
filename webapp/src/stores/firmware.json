@@ -1,31 +1,33 @@
 [
   {
     "label": "NeoPixel Commander (S2 Mini)",
-    "path": "/NeopixelCommander/firmware/lolin_s2_mini_Basic_Basic.ino.bin",
-    "description": "Universal firmware — set pin, pixel count, and color order via Debugger or Neopixel Blocks after flash",
+    "path": "/NeopixelCommander/firmware/lolin_s2_mini_Basic_Basic.ino.merged.bin",
+    "address": 0,
+    "description": "Universal firmware — set pin, pixel count, and color order via Debugger or Neopixel Blocks after flash. Full flash image: replaces partition table, keeps saved settings",
     "board": "LOLIN S2 Mini",
     "requiresBootloader": true
   },
   {
     "label": "NeoPixel Commander + Neopixel Blocks (S2 Mini)",
-    "path": "/NeopixelCommander/firmware/lolin_s2_mini_WebApp_WebApp.ino.merged.bin",
+    "path": "/NeopixelCommander/firmware/lolin_s2_mini_NeopixelBlocks_NeopixelBlocks.ino.merged.bin",
     "address": 0,
-    "description": "Serves Neopixel Blocks from the board — open http://192.168.4.1/ after connecting to its WiFi. Full flash image: replaces partition table and erases saved settings",
+    "description": "Serves Neopixel Blocks from the board — open http://192.168.4.1/ after connecting to its WiFi. Full flash image: replaces partition table, keeps saved settings",
     "board": "LOLIN S2 Mini",
     "requiresBootloader": true
   },
   {
     "label": "NeoPixel Commander (S3 Dev)",
-    "path": "/NeopixelCommander/firmware/esp32s3_Basic_Basic.ino.bin",
-    "description": "Universal firmware — set pin, pixel count, and color order via Debugger or Neopixel Blocks after flash",
+    "path": "/NeopixelCommander/firmware/esp32s3_Basic_Basic.ino.merged.bin",
+    "address": 0,
+    "description": "Universal firmware — set pin, pixel count, and color order via Debugger or Neopixel Blocks after flash. Full flash image: replaces partition table, keeps saved settings",
     "board": "ESP32-S3 Dev Module",
     "requiresBootloader": false
   },
   {
     "label": "NeoPixel Commander + Neopixel Blocks (S3 Dev)",
-    "path": "/NeopixelCommander/firmware/esp32s3_WebApp_WebApp.ino.merged.bin",
+    "path": "/NeopixelCommander/firmware/esp32s3_NeopixelBlocks_NeopixelBlocks.ino.merged.bin",
     "address": 0,
-    "description": "Serves Neopixel Blocks from the board — open http://192.168.4.1/ after connecting to its WiFi. Full flash image: replaces partition table and erases saved settings",
+    "description": "Serves Neopixel Blocks from the board — open http://192.168.4.1/ after connecting to its WiFi. Full flash image: replaces partition table, keeps saved settings",
     "board": "ESP32-S3 Dev Module",
     "requiresBootloader": false
   }

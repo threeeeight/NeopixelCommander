@@ -428,18 +428,18 @@ const FirmwareUploader: React.FC = () => {
                   Install the NeopixelCommander library via Library Manager.
                 </li>
                 <li>
-                  Open <strong>File → Examples → NeopixelCommander → Basic</strong>.
+                  Open <strong>File → Examples → NeopixelCommander → Basic</strong>{" "}
+                  (or <strong>NeopixelBlocks</strong> to serve Neopixel Blocks
+                  from the board).
+                </li>
+                <li>
+                  Set <strong>Tools → Partition Scheme → Huge APP (3MB No
+                  OTA/1MB SPIFFS)</strong>. Both examples need it.
                 </li>
                 <li>
                   Select your board: <strong>LOLIN S2 Mini</strong> or{" "}
                   <strong>ESP32S3 Dev Module</strong> (enable USB CDC On Boot for
                   S3), then upload.
-                </li>
-                <li>
-                  To serve Neopixel Blocks from the board, open{" "}
-                  <strong>File → Examples → NeopixelCommander → WebApp</strong>{" "}
-                  instead and set <strong>Tools → Partition Scheme → Huge APP
-                  (3MB No OTA/1MB SPIFFS)</strong> before uploading.
                 </li>
               </Typography>
 

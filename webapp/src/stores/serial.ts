@@ -3,6 +3,7 @@ import { devtools } from "zustand/middleware";
 import { ESPLoader, Transport } from "esptool-js";
 import CryptoJS from "crypto-js";
 import availableFirmware from "./firmware.json";
+import { flashSegments, formatFlashAddress } from "../utils/flashAddress";
 // import axios from "axios";
 
 // https://github.com/adafruit/Adafruit_WebSerial_ESPTool/blob/main/js/script.js
@@ -320,12 +321,24 @@ export const useSerialStore = create<SerialState>()(
           set({ chipInfo: chip });
           addLog(`Connected to ${chip}`, "system");
 
-          const data = uint8ArrayToBinaryString(
-            new Uint8Array(await file.arrayBuffer())
+          const segments = flashSegments(
+            new Uint8Array(await file.arrayBuffer()),
+            address
           );
+          if (segments.length > 1) {
+            addLog(
+              `Keeping saved settings: skipping NVS ${formatFlashAddress(
+                segments[0].data.length
+              )}–${formatFlashAddress(segments[1].address)}`,
+              "system"
+            );
+          }
 
           await loader.writeFlash({
-            fileArray: [{ data, address }],
+            fileArray: segments.map((s) => ({
+              data: uint8ArrayToBinaryString(s.data),
+              address: s.address,
+            })),
             flashSize: "keep",
             eraseAll: false,
             flashMode: "keep",

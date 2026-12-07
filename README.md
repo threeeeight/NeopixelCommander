@@ -15,7 +15,7 @@ NeopixelCommander turns an ESP32 into a small LED controller:
 - **One firmware for every strip.** Pin, pixel count and color order are set at runtime and saved on the board.
 - **WiFi setup without reflashing.** The board starts its own access point and can be switched to your network with one command. It is reachable as `http://neopixels-<nr>.local/` (mDNS).
 - **Stand-alone programs.** Save a JavaScript program on the board. It runs automatically when no app connects after boot.
-- **Built-in editor (optional).** The `WebApp` example embeds Neopixel Blocks, so a phone or laptop browser is all you need.
+- **Built-in editor (optional).** The `NeopixelBlocks` example embeds Neopixel Blocks, so a phone or laptop browser is all you need.
 
 ## Supported boards
 
@@ -45,8 +45,16 @@ Other ESP32 boards should work but are not tested.
    - Async TCP (ESP32Async)
    - Adafruit NeoPixel
    - ArduinoJson (7.x)
-3. Open **File → Examples → NeopixelCommander → Basic** (or **WebApp**, see [below](#serving-neopixel-blocks-from-the-board)).
-4. Select your board and port, then upload.
+3. Open **File → Examples → NeopixelCommander → Basic** (or **NeopixelBlocks**, see [below](#serving-neopixel-blocks-from-the-board)).
+4. Select your board and port.
+5. Set the partition scheme to Huge APP (see [Partition scheme](#partition-scheme)), then upload.
+
+### Partition scheme
+
+Both examples need a bigger app partition than the default 1.25 MB. With esp32 core 4.x even Basic no longer fits. The library uses neither OTA updates nor SPIFFS, so nothing is lost:
+
+- **Arduino IDE:** Tools → Partition Scheme → **Huge APP (3MB No OTA/1MB SPIFFS)**
+- **arduino-cli:** `--fqbn esp32:esp32:lolin_s2_mini:PartitionScheme=huge_app`
 
 ### First connection
 
@@ -67,12 +75,9 @@ Then:
 
 ## Serving Neopixel Blocks from the board
 
-The `WebApp` example compiles the Neopixel Blocks editor (about 420 KB gzipped) into the firmware. Open the board's address in a browser and the editor connects to it automatically. No app install and no WebSocket setup are needed.
+The `NeopixelBlocks` example compiles the Neopixel Blocks editor (about 420 KB gzipped) into the firmware. Open the board's address in a browser and the editor connects to it automatically. No app install and no WebSocket setup are needed.
 
-The firmware is about 1.7 MB, so it needs a bigger app partition:
-
-- **Arduino IDE:** Tools → Partition Scheme → **Huge APP (3MB No OTA/1MB SPIFFS)**
-- **arduino-cli:** `--fqbn esp32:esp32:lolin_s2_mini:PartitionScheme=huge_app`
+The firmware is about 1.7 MB and uses the same Huge APP [partition scheme](#partition-scheme) as Basic.
 
 The editor bundle is in `src/NeopixelCommanderWebApp.h`. It is generated from the Neopixel Blocks repository:
 
@@ -205,7 +210,9 @@ void loop() {
 ## Examples
 
 - **Basic:** commands over WebSocket, HTTP and serial. The fallback access point is named after the MAC address.
-- **WebApp:** Basic plus the embedded Neopixel Blocks editor. Needs the Huge APP partition scheme.
+- **NeopixelBlocks:** Basic plus the embedded Neopixel Blocks editor.
+
+Both need the Huge APP partition scheme.
 
 ## Development
 

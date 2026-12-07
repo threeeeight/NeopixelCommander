@@ -30,16 +30,16 @@ jobs:
           arduino-cli config init
           arduino-cli config add board_manager.additional_urls https://raw.githubusercontent.com/espressif/arduino-esp32/gh-pages/package_esp32_index.json
           arduino-cli core update-index
-          arduino-cli core install esp32:esp32
+          arduino-cli core install esp32:esp32@3.3.12
       - name: Install library dependencies
         run: |
           mkdir -p $HOME/Arduino/libraries
           ln -s $GITHUB_WORKSPACE $HOME/Arduino/libraries/NeopixelCommander
           cd ~/Arduino/libraries
-          git clone https://github.com/ESP32Async/AsyncTCP.git
-          git clone https://github.com/ESP32Async/ESPAsyncWebServer.git
-          git clone https://github.com/adafruit/Adafruit_NeoPixel.git
-          git clone https://github.com/bblanchon/ArduinoJson.git
+          git clone --depth 1 --branch v3.5.0 https://github.com/ESP32Async/AsyncTCP.git
+          git clone --depth 1 --branch v3.12.0 https://github.com/ESP32Async/ESPAsyncWebServer.git
+          git clone --depth 1 --branch 1.15.5 https://github.com/adafruit/Adafruit_NeoPixel.git
+          git clone --depth 1 --branch v7.4.2 https://github.com/bblanchon/ArduinoJson.git
           echo "Library linked successfully"
       - name: Compile all examples for ${{ matrix.board.name }}
         run: |
@@ -56,13 +56,11 @@ jobs:
           for sketch in "${sketches[@]}"; do
             sketch_name=$(basename "$sketch")
             fqbn="${{ matrix.board.fqbn }}"
-            # The WebApp example embeds the Neopixel Blocks bundle and needs the 3 MB app partition
-            if [ "$sketch_name" = "WebApp" ]; then
-              case "$fqbn" in
-                *:*:*:*) fqbn="${fqbn},PartitionScheme=huge_app" ;;
-                *) fqbn="${fqbn}:PartitionScheme=huge_app" ;;
-              esac
-            fi
+            # All examples use the 3 MB app partition: core 4.x outgrows the default 1.25 MB slot
+            case "$fqbn" in
+              *:*:*:*) fqbn="${fqbn},PartitionScheme=huge_app" ;;
+              *) fqbn="${fqbn}:PartitionScheme=huge_app" ;;
+            esac
             echo "Building $sketch_name for ${{ matrix.board.name }} ($fqbn)"
             arduino-cli compile \
               --fqbn "$fqbn" \
@@ -83,16 +81,18 @@ jobs:
               ls -la "$sketch_dir" || true
               exit 1
             fi
-            # Matches webapp firmware.json: {board}_Basic_Basic.ino.bin
             cp "$app_bin" "binaries/${BOARD_NAME}_${sketch_name}_${sketch_name}.ino.bin"
 
             # Merged image (bootloader + partition table + app) for flashing at 0x0.
-            # Needed when the partition scheme differs from the default. Trailing 0xFF padding is trimmed.
+            # Needed because huge_app differs from the default partition table. Trailing 0xFF padding is trimmed.
+            # Matches webapp firmware.json: {board}_{sketch}_{sketch}.ino.merged.bin
             merged_bin="$sketch_dir/${sketch_name}.ino.merged.bin"
-            if [ "$sketch_name" = "WebApp" ] && [ -f "$merged_bin" ]; then
-              python3 -c 'import sys; d=open(sys.argv[1],"rb").read().rstrip(b"\xff"); d+=b"\xff"*(-len(d)%4); open(sys.argv[2],"wb").write(d)' \
-                "$merged_bin" "binaries/${BOARD_NAME}_${sketch_name}_${sketch_name}.ino.merged.bin"
+            if [ ! -f "$merged_bin" ]; then
+              echo "Expected merged binary missing: $merged_bin"
+              exit 1
             fi
+            python3 -c 'import sys; d=open(sys.argv[1],"rb").read().rstrip(b"\xff"); d+=b"\xff"*(-len(d)%4); open(sys.argv[2],"wb").write(d)' \
+              "$merged_bin" "binaries/${BOARD_NAME}_${sketch_name}_${sketch_name}.ino.merged.bin"
           done
 
           ls -la binaries/
