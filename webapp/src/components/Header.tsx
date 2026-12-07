@@ -19,17 +19,19 @@ const Header: React.FC = () => {
   ];
 
   return (
-    <AppBar position="static" color="transparent" elevation={2}>
+    <AppBar position="sticky" color="inherit">
       <Toolbar sx={{ display: "flex", gap: 2 }}>
         <Box display={"flex"} alignItems="center" gap={1}>
           <Typography
             variant="h6"
             component="div"
-            sx={{ flexGrow: 1, fontWeight: 600, cursor: "pointer" }}
-            textTransform="uppercase"
             onClick={() => navigate("/")}
-            color="primary"
+            sx={{ display: "flex", alignItems: "center", gap: 1, fontWeight: 700, letterSpacing: "-0.02em", cursor: "pointer" }}
           >
+            <Box
+              component="span"
+              sx={{ width: 10, height: 10, borderRadius: "50%", bgcolor: "primary.main", boxShadow: (t) => `0 0 10px ${t.palette.primary.main}` }}
+            />
             Neopixel Commander
           </Typography>
         </Box>
@@ -43,10 +45,12 @@ const Header: React.FC = () => {
               to={item.path}
               color="inherit"
               sx={{
+                color: "text.secondary",
+                fontWeight: 500,
+                "&:hover": { color: "text.primary", backgroundColor: "action.hover" },
                 "&.active": {
-                  backgroundColor: "primary.main",
-                  color: "primary.contrastText",
-                  fontWeight: 600,
+                  backgroundColor: "text.primary",
+                  color: "background.paper",
                 },
               }}
             >
