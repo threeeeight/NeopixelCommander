@@ -5,7 +5,6 @@ import {
   Bolt,
   Code,
   Memory,
-  OpenInNew,
   Tune,
   Wifi,
   Api,
@@ -13,6 +12,7 @@ import {
 } from "@mui/icons-material";
 import { Link as RouterLink } from "react-router-dom";
 import type { ReactNode } from "react";
+import BlocksShowcase from "./BlocksShowcase";
 
 const PIXEL_COUNT = 24;
 
@@ -191,6 +191,8 @@ const GettingStarted = () => {
         </Stack>
       </Paper>
 
+      <BlocksShowcase />
+
       {/* Steps */}
       <SectionLabel>Three steps</SectionLabel>
       <Box
@@ -270,47 +272,6 @@ const GettingStarted = () => {
         ))}
       </Box>
 
-      {/* Neopixel Blocks */}
-      <Paper
-        elevation={0}
-        sx={{
-          mt: { xs: 5, md: 7 },
-          p: { xs: 3.5, md: 5 },
-          borderRadius: 6,
-          color: "#fff",
-          bgcolor: theme.palette.text.primary,
-          display: "flex",
-          flexDirection: { xs: "column", md: "row" },
-          alignItems: { xs: "flex-start", md: "center" },
-          gap: 3,
-        }}
-      >
-        <Box flex={1}>
-          <Typography
-            sx={{ fontSize: "0.8rem", letterSpacing: 1.6, textTransform: "uppercase", opacity: 0.6, mb: 1 }}
-          >
-            Best friends
-          </Typography>
-          <Typography sx={{ fontSize: { xs: "1.5rem", md: "1.9rem" }, fontWeight: 700, mb: 1 }}>
-            Made for Neopixel Blocks
-          </Typography>
-          <Typography sx={{ opacity: 0.75, maxWidth: 560 }}>
-            Build light animations visually with blocks and send them to your
-            controller — no code required.
-          </Typography>
-        </Box>
-        <Button
-          href="http://neopixel-blocks.cc"
-          target="_blank"
-          rel="noopener"
-          variant="contained"
-          size="large"
-          endIcon={<OpenInNew />}
-          sx={{ borderRadius: 999, px: 3.5, flexShrink: 0 }}
-        >
-          Visit Neopixel Blocks
-        </Button>
-      </Paper>
     </Box>
   );
 };
