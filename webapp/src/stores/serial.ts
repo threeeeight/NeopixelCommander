@@ -12,6 +12,8 @@ import { flashSegments, formatFlashAddress } from "../utils/flashAddress";
 
 export type FirmwarePreset = {
   label: string;
+  /** Short name shown once the board is already chosen */
+  name?: string;
   path: string;
   description: string;
   board: string;

@@ -69,7 +69,7 @@ type Step = {
 const steps: Step[] = [
   {
     title: "Flash",
-    body: "Connect your ESP32 or ESP32-S3 over USB and flash the firmware straight from the browser.",
+    body: "Connect your LOLIN S2 Mini or ESP32-S3 board over USB and flash the firmware straight from the browser.",
     icon: <Bolt />,
     action: { label: "Firmware Uploader", to: "/uploader" },
   },
@@ -117,7 +117,7 @@ const GettingStarted = () => {
         }}
       >
         <Chip
-          label="Arduino library · ESP32"
+          label="Arduino library · ESP32-S2 / S3"
           size="small"
           variant="outlined"
           sx={{
