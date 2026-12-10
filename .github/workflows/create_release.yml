@@ -16,6 +16,8 @@ jobs:
         board:
           - fqbn: "esp32:esp32:lolin_s2_mini"
             name: "lolin_s2_mini"
+          - fqbn: "esp32:esp32:esp32s2:CDCOnBoot=cdc"
+            name: "esp32s2"
           - fqbn: "esp32:esp32:esp32s3:CDCOnBoot=cdc"
             name: "esp32s3"
     steps:

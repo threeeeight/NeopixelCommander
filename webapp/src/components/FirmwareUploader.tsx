@@ -39,6 +39,10 @@ const BOARD_INFO: Record<string, { chip: string; hint: string }> = {
     chip: "ESP32-S2",
     hint: "Needs manual bootloader: hold BOOT, press RESET.",
   },
+  "ESP32-S2 Dev Module": {
+    chip: "ESP32-S2",
+    hint: "Needs manual bootloader: hold BOOT, press RESET.",
+  },
   "ESP32-S3 Dev Module": {
     chip: "ESP32-S3",
     hint: "Flashes over USB with auto-reset.",
